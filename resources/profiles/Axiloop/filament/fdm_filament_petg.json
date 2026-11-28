@@ -34,12 +34,6 @@
     "filament_max_volumetric_speed": [
         "10"
     ],
-    "filament_retraction_minimum_travel": [
-        "0"
-    ],
-    "filament_retraction_length": [
-        "1.8"
-    ],
     "nozzle_temperature_initial_layer": [
         "255"
     ],
@@ -47,19 +41,19 @@
         "245"
     ],
     "temperature_vitrification": [
-        "160"
+        "70"
     ],
     "fan_max_speed": [
-        "90"
+        "40"
     ],
     "fan_min_speed": [
-        "40"
+        "20"
     ],
     "slow_down_min_speed": [
         "20"
     ],
     "enable_pressure_advance": [
-        "1"
+        "0"
     ],
     "pressure_advance": [
         "0.03"
@@ -75,5 +69,29 @@
     ],
     "nozzle_temperature_range_high": [
         "270"
+    ],
+    "eng_plate_temp": [
+        "70"
+    ],
+    "eng_plate_temp_initial_layer": [
+        "70"
+    ],
+    "textured_plate_temp": [
+        "70"
+    ],
+    "textured_plate_temp_initial_layer": [
+        "70"
+    ],
+    "supertack_plate_temp": [
+        "70"
+    ],
+    "supertack_plate_temp_initial_layer": [
+        "70"
+    ],
+    "textured_cool_plate_temp": [
+        "60"
+    ],
+    "textured_cool_plate_temp_initial_layer": [
+        "60"
     ]
 }

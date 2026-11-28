@@ -59,7 +59,7 @@
         "225"
     ],
     "temperature_vitrification": [
-        "138"
+        "30"
     ],
     "fan_max_speed": [
         "70"
@@ -84,5 +84,35 @@
     ],
     "nozzle_temperature_range_high": [
         "250"
+    ],
+    "cool_plate_temp": [
+        "30"
+    ],
+    "cool_plate_temp_initial_layer": [
+        "30"
+    ],
+    "eng_plate_temp": [
+        "30"
+    ],
+    "eng_plate_temp_initial_layer": [
+        "30"
+    ],
+    "textured_plate_temp": [
+        "40"
+    ],
+    "textured_plate_temp_initial_layer": [
+        "45"
+    ],
+    "supertack_plate_temp": [
+        "0"
+    ],
+    "supertack_plate_temp_initial_layer": [
+        "0"
+    ],
+    "textured_cool_plate_temp": [
+        "30"
+    ],
+    "textured_cool_plate_temp_initial_layer": [
+        "30"
     ]
 }

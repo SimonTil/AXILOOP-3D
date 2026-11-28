@@ -39,14 +39,13 @@
     ],
     "printer_variant": "0.4",
     "printable_area": [
-        "0x0",
-        "320x0",
-        "320x320",
-        "0x320"
+        "8.5x0",
+        "308.5x0",
+        "308.5x300",
+        "8.5x300"
     ],
-    "printable_height": "230",
+    "printable_height": "300",
     "enable_filament_ramming": "0",
-    "machine_load_filament_time": "7",
     "purge_in_prime_tower": "0",
     "single_extruder_multi_material": "0",
     "auxiliary_fan": "1",
@@ -75,14 +74,14 @@
         "Direct Drive Standard"
     ],
     "retraction_length": [
-        "2",
-        "2",
-        "2",
-        "2",
-        "2",
-        "2",
-        "2",
-        "2"
+        "0.8",
+        "0.8",
+        "0.8",
+        "0.8",
+        "0.8",
+        "0.8",
+        "0.8",
+        "0.8"
     ],
     "retract_lift_above": [
         "0",
@@ -95,14 +94,14 @@
         "0"
     ],
     "retract_lift_below": [
-        "300",
-        "300",
-        "300",
-        "300",
-        "300",
-        "300",
-        "300",
-        "300"
+        "299",
+        "299",
+        "299",
+        "299",
+        "299",
+        "299",
+        "299",
+        "299"
     ],
     "retract_lift_enforce": [
         "All Surfaces",
@@ -164,18 +163,6 @@
         "2",
         "2"
     ],
-    "cooling_tube_retraction": [
-        "91.5"
-    ],
-    "cooling_tube_length": [
-        "5"
-    ],
-    "parking_pos_retraction": [
-        "92"
-    ],
-    "extra_loading_move": [
-        "-2"
-    ],
     "retract_before_wipe": [
         "0%",
         "0%",
@@ -195,26 +182,6 @@
         "10",
         "10",
         "10"
-    ],
-    "retraction_distances_when_cut": [
-        "18",
-        "18",
-        "18",
-        "18",
-        "18",
-        "18",
-        "18",
-        "18"
-    ],
-    "long_retractions_when_cut": [
-        "0",
-        "0",
-        "0",
-        "0",
-        "0",
-        "0",
-        "0",
-        "0"
     ],
     "machine_max_jerk_z": [
         "3",

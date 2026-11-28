@@ -28,9 +28,6 @@
     "filament_max_volumetric_speed": [
         "6"
     ],
-    "filament_retraction_length": [
-        "2"
-    ],
     "filament_retraction_speed": [
         "28"
     ],
@@ -41,7 +38,7 @@
         "215"
     ],
     "temperature_vitrification": [
-        "150"
+        "45"
     ],
     "slow_down_min_speed": [
         "20"
@@ -63,5 +60,8 @@
     ],
     "additional_cooling_fan_speed": [
         "50"
+    ],
+    "filament_soluble": [
+        "1"
     ]
 }
