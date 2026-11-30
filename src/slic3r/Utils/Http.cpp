@@ -82,13 +82,14 @@ struct CurlGlobalInit
                 }
             }
 
-            if (!bundle)
+            // AXILOOP-3D: only ask the user when no certificate store was found; finding the system's
+            // own store is the normal case for the AppImage, so it is only logged
+            if (!bundle) {
                 message = "Unable to get system certificate.";
-            else
-                message = (boost::format("use system SSL certificate: %1%") % bundle).str();
-
-             message += "\n" + (boost::format("To manually specify the system certificate store, "
-                                                   "set the %1% environment variable to the correct CA and restart the application") % SSL_CA_FILE).str();
+                message += "\n" + (boost::format("To manually specify the system certificate store, "
+                                                 "set the %1% environment variable to the correct CA and restart the application") % SSL_CA_FILE).str();
+            } else
+                BOOST_LOG_TRIVIAL(info) << boost::format("use system SSL certificate: %1%") % bundle;
         }
 #endif // OPENSSL_CERT_OVERRIDE
 

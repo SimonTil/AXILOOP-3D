@@ -1383,6 +1383,17 @@ int GuideFrame::GetFilamentInfo(const std::string& VendorDirectory, json& pFilaL
     return status;
 }
 
+// AXILOOP-3D: function to find the cover picture of a printer model in the program's resources.
+// Returns its file URL.
+static std::string model_cover_url(const std::string& vendor, const std::string& model)
+{
+    boost::filesystem::path cover_path =
+        (boost::filesystem::path(resources_dir()) / "profiles" / vendor / (model + "_cover.png")).make_preferred();
+    if (!boost::filesystem::exists(cover_path))
+        cover_path = (boost::filesystem::path(resources_dir()) / "web/image/printer" / (model + "_cover.png")).make_preferred();
+    return into_u8(file_url_from_path(cover_path));
+}
+
 bool GuideFrame::BuildProfileJson(const PresetBundle& bundle, bool require_all_resource_vendors)
 {
     try {
@@ -1395,13 +1406,6 @@ bool GuideFrame::BuildProfileJson(const PresetBundle& bundle, bool require_all_r
                     nozzle_str += v.name;
                 }
                 const std::string materials_str = boost::algorithm::join(model.default_materials, ";");
-                boost::filesystem::path cover_path =
-                    (boost::filesystem::path(resources_dir()) / "profiles" / vp.id / (model.id + "_cover.png"))
-                        .make_preferred();
-                if (!boost::filesystem::exists(cover_path))
-                    cover_path =
-                        (boost::filesystem::path(resources_dir()) / "web/image/printer" / (model.id + "_cover.png"))
-                            .make_preferred();
 
                 json entry;
                 entry["model"]           = model.id;
@@ -1409,7 +1413,7 @@ bool GuideFrame::BuildProfileJson(const PresetBundle& bundle, bool require_all_r
                 entry["vendor"]          = vp.id;
                 entry["nozzle_diameter"] = nozzle_str;
                 entry["materials"]       = materials_str;
-                entry["cover"]           = into_u8(file_url_from_path(cover_path));
+                entry["cover"]           = model_cover_url(vp.id, model.id); // AXILOOP-3D
                 entry["nozzle_selected"] = "";
                 entry["sub_path"]        = "";
                 m_ProfileJson["model"].push_back(entry);
@@ -1577,6 +1581,11 @@ bool GuideFrame::BuildProfileDataFromVendors()
                     ! cached["profile"]["machine"].empty()) {
                     for (const char* key : { "model", "machine", "filament", "process" })
                         m_ProfileJson[key] = std::move(cached["profile"][key]);
+                    // AXILOOP-3D: the cached picture paths can point to an old program folder (an AppImage
+                    // is mounted at a new path at every start, a Mac app can be moved), so look them up again
+                    for (json& entry : m_ProfileJson["model"])
+                        if (entry.contains("vendor") && entry.contains("model"))
+                            entry["cover"] = model_cover_url(entry["vendor"].get<std::string>(), entry["model"].get<std::string>());
                     BOOST_LOG_TRIVIAL(info) << "GuideFrame: profile data served from " << cache_file;
                     return true;
                 }

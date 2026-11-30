@@ -2744,6 +2744,10 @@ void GUI_App::init_app_config()
 {
 	// Profiles for the alpha are stored into the PrusaSlicer-alpha directory to not mix with the current release.
     SetAppName(SLIC3R_APP_KEY);
+#ifdef __WXGTK__
+    // AXILOOP-3D: Wayland application ID, so the desktop shows the AXILOOP-3D name and icon instead of the binary name
+    SetClassName(SLIC3R_APP_KEY);
+#endif
 //	SetAppName(SLIC3R_APP_KEY "-alpha");
 //  SetAppName(SLIC3R_APP_KEY "-beta");
 //	SetAppDisplayName(SLIC3R_APP_NAME);
@@ -3198,6 +3202,80 @@ void GUI_App::init_plugin_gui_wiring()
     Slic3r::GUI::bump_texture_library_generation();
 }
 
+#ifdef __linux__
+// AXILOOP-3D: function to add a running AppImage to the desktop's applications menu, with the AXILOOP-3D icon.
+// The entry is rewritten when the AppImage was moved or a newer version was started, and menus hide it
+// (TryExec) once the AppImage file is gone.
+static void integrate_appimage()
+{
+    const char* appimage_env = std::getenv("APPIMAGE");
+    if (appimage_env == nullptr || *appimage_env == '\0')
+        return;
+
+    try {
+        const std::string appimage = fs::canonical(fs::path(appimage_env)).string();
+
+        // Skip paths the desktop file can't quote simply
+        if (appimage.find_first_of("\"`$\\\n") != std::string::npos) {
+            BOOST_LOG_TRIVIAL(warning) << "AppImage path not added to the applications menu: " << appimage;
+            return;
+        }
+
+        // Use the user's own data folder
+        const char* xdg_data_home = std::getenv("XDG_DATA_HOME");
+        const fs::path data_home  = (xdg_data_home != nullptr && *xdg_data_home != '\0') ?
+                                        fs::path(xdg_data_home) :
+                                        fs::path(into_u8(wxFileName::GetHomeDir())) / ".local" / "share";
+        const fs::path icon_dir    = data_home / "icons" / "hicolor" / "192x192" / "apps";
+        const fs::path desktop_dir = data_home / "applications";
+        fs::create_directories(icon_dir);
+        fs::create_directories(desktop_dir);
+
+        // Copy the icon when it is missing or different
+        const fs::path icon_source = fs::path(resources_dir()) / "images" / "OrcaSlicer_192px.png";
+        const fs::path icon_target = icon_dir / "com.axiloop3d.AXILOOP3D.png";
+        if (!fs::exists(icon_target) || fs::file_size(icon_target) != fs::file_size(icon_source)) {
+            std::string error_message;
+            if (copy_file(icon_source.string(), icon_target.string(), error_message, false) != SUCCESS)
+                BOOST_LOG_TRIVIAL(error) << "Copying the AppImage icon failed: " << error_message;
+        }
+
+        // Build the desktop file; % must be doubled in Exec
+        std::string exec_path = appimage;
+        boost::replace_all(exec_path, "%", "%%");
+        const std::string desktop_entry =
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            "Name=" SLIC3R_APP_NAME "\n"
+            "GenericName=3D Printing Software\n"
+            "Icon=" + icon_target.string() + "\n" // full path: no icon theme lookup or cache needed
+            "TryExec=" + appimage + "\n"
+            "Exec=\"" + exec_path + "\" %U\n"
+            "Terminal=false\n"
+            "MimeType=model/stl;model/3mf;application/vnd.ms-3mfdocument;application/prs.wavefront-obj;application/x-amf;model/step;\n"
+            "Categories=Graphics;3DGraphics;Engineering;\n"
+            "Keywords=3D;Printing;Slicer;slice;printer;convert;gcode;stl;obj;amf;\n"
+            "StartupNotify=false\n"
+            "StartupWMClass=" SLIC3R_APP_KEY "\n";
+
+        // Write it only when it changed
+        const fs::path desktop_file = desktop_dir / "com.axiloop3d.AXILOOP3D.desktop";
+        std::string current;
+        {
+            std::ifstream in(desktop_file.string(), std::ios::binary);
+            current.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        if (current != desktop_entry) {
+            std::ofstream out(desktop_file.string(), std::ios::binary | std::ios::trunc);
+            out << desktop_entry;
+            BOOST_LOG_TRIVIAL(info) << "AppImage added to the applications menu: " << desktop_file.string();
+        }
+    } catch (const std::exception& ex) {
+        BOOST_LOG_TRIVIAL(error) << "Adding the AppImage to the applications menu failed: " << ex.what();
+    }
+}
+#endif
+
 bool GUI_App::on_init_inner()
 {
     wxLog::SetActiveTarget(new wxBoostLog());
@@ -3368,6 +3446,12 @@ bool GUI_App::on_init_inner()
 
     // If load_language() fails, the application closes.
     load_language(wxString(), true);
+
+#ifdef __linux__
+    // AXILOOP-3D: put the AppImage in the applications menu
+    if (is_editor())
+        integrate_appimage();
+#endif
 #ifdef _MSW_DARK_MODE
 
 #ifndef __WINDOWS__
@@ -8528,6 +8612,46 @@ static const wxLanguageInfo* linux_get_existing_locale_language(const wxLanguage
         }
     return language;
 }
+
+// AXILOOP-3D: function to find any installed locale, for systems without an English locale.
+// Returns the first usable locale (English and UTF-8 preferred), or nullptr if there is none.
+static const wxLanguageInfo* linux_get_any_existing_locale_language()
+{
+    constexpr size_t max_len = 50;
+    char path[max_len] = "";
+    std::vector<std::string> locales;
+
+    // List all installed locales
+    FILE* fp = popen("locale -a", "r");
+    if (fp != NULL) {
+        while (fgets(path, max_len, fp) != NULL) {
+            std::string line(path);
+            locales.push_back(line.substr(0, line.find('\n')));
+        }
+        pclose(fp);
+    }
+
+    // Put English locales first, and within each group the UTF-8 ones first
+    auto rank = [](const std::string& s) {
+        const std::string upper = boost::to_upper_copy(s);
+        const bool utf8 = upper.find("UTF8") != std::string::npos || upper.find("UTF-8") != std::string::npos;
+        return (boost::starts_with(s, "en_") ? 0 : 2) + (utf8 ? 0 : 1);
+    };
+    std::stable_sort(locales.begin(), locales.end(),
+                     [&rank](const std::string& a, const std::string& b) { return rank(a) < rank(b); });
+
+    // Try every locale that looks like language_COUNTRY
+    const std::regex locale_pattern("^[a-z]+_[A-Z]{2}$");
+    for (const std::string& line : locales) {
+        const std::string locale = line.substr(0, line.find('.'));
+        if (!std::regex_match(locale, locale_pattern))
+            continue;
+        const wxLanguageInfo* lang = wxLocale::FindLanguageInfo(from_u8(locale));
+        if (lang != nullptr && wxLocale::IsAvailable(lang->Language))
+            return lang;
+    }
+    return nullptr;
+}
 #endif
 
 int GUI_App::GetSingleChoiceIndex(const wxString& message,
@@ -8697,6 +8821,19 @@ bool GUI_App::load_language(wxString language, bool initial)
             locale_language_info = fallback_locale_info;
         }
     }
+
+#ifdef __linux__
+    // AXILOOP-3D: at the first start nothing else can be tried, so use any installed locale
+    // (the AppImage sets LC_ALL=C, which makes the system language en_US even on a system
+    // that only has, say, nl_NL). The translation dictionary stays the requested one.
+    if (locale_language_info == nullptr || !wxLocale::IsAvailable(locale_language_info->Language)) {
+        if (const wxLanguageInfo* any_locale_info = linux_get_any_existing_locale_language()) {
+            BOOST_LOG_TRIVIAL(info) << boost::format("Using installed locale %1% while keeping translation dictionary %2%.")
+                                        % any_locale_info->CanonicalName.ToUTF8().data() % requested_language_code.ToUTF8().data();
+            locale_language_info = any_locale_info;
+        }
+    }
+#endif
 
     if (initial) {
         // bbs supported languages

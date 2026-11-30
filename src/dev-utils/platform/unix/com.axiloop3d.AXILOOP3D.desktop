@@ -1,4 +1,4 @@
-# AXILOOP-3D: own name and URL scheme; the binary and icon names stay upstream
+# AXILOOP-3D: own name, URL scheme and window class; the binary and icon names stay upstream
 [Desktop Entry]
 Name=AXILOOP-3D
 GenericName=3D Printing Software
@@ -10,4 +10,4 @@ MimeType=model/stl;model/3mf;application/vnd.ms-3mfdocument;application/prs.wave
 Categories=Graphics;3DGraphics;Engineering;
 Keywords=3D;Printing;Slicer;slice;3D;printer;convert;gcode;stl;obj;amf;SLA
 StartupNotify=false
-StartupWMClass=orca-slicer
+StartupWMClass=AXILOOP-3D

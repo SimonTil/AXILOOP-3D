@@ -295,6 +295,8 @@ if [ -e "\$APPDIR/lib/libwebkit2gtk-4.1.so.0" ] || [ -e "\$APPDIR/lib/libwebkit2
 fi
 
 export APPDIR
+# AXILOOP-3D: keep the host library path for the system tools run below
+HOST_LD_LIBRARY_PATH="\${LD_LIBRARY_PATH:-}"
 PRIVATE_LIB_DIR="\$APPDIR/lib/orca-runtime"
 if [ -d "\$PRIVATE_LIB_DIR" ]; then
     export LD_LIBRARY_PATH="\$PRIVATE_LIB_DIR:\$APPDIR/bin\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
@@ -342,10 +344,165 @@ target_missing_runtime_library() {
 
 TARGET_BIN="\$1"
 
-if target_missing_runtime_library "\$TARGET_BIN" "libOpenGL.so.0" || ! has_host_runtime_library "libOpenGL.so.0"; then
-    echo "Error: missing host OpenGL runtime library libOpenGL.so.0." >&2
-    echo "On Ubuntu/Pop!_OS/Debian, install: libopengl0" >&2
-    echo "On Arch/CachyOS, install: libglvnd" >&2
+# AXILOOP-3D: find the system libraries that are missing and offer to install them
+# with the distribution's package manager, instead of only printing an error.
+
+# Function to run a system tool without the AppImage's own libraries.
+run_host() {
+    if [ -n "\$HOST_LD_LIBRARY_PATH" ]; then
+        LD_LIBRARY_PATH="\$HOST_LD_LIBRARY_PATH" "\$@"
+    else
+        env -u LD_LIBRARY_PATH "\$@"
+    fi
+}
+
+# Function to add a library to MISSING_LIBS when neither the program nor the system can find it.
+check_host_library() {
+    if target_missing_runtime_library "\$TARGET_BIN" "\$1" || ! has_host_runtime_library "\$1"; then
+        add_missing_library "\$1"
+    fi
+}
+
+# Function to add a library name to MISSING_LIBS once.
+add_missing_library() {
+    case " \$MISSING_LIBS " in
+        *" \$1 "*) ;;
+        *) MISSING_LIBS="\${MISSING_LIBS:+\$MISSING_LIBS }\$1" ;;
+    esac
+}
+
+# Function to fill MISSING_LIBS with every system library that is missing.
+find_missing_libraries() {
+    MISSING_LIBS=""
+    check_host_library "libOpenGL.so.0"
+    if [ "\$USE_BUNDLED_WEBKITGTK_STACK" != "1" ]; then
+        check_host_library "libwebkit2gtk-4.1.so.0"
+        check_host_library "libjavascriptcoregtk-4.1.so.0"
+    fi
+    # Add any other library the program can't find
+    if [ -n "\$TARGET_BIN" ] && [ -e "\$TARGET_BIN" ] && command -v ldd >/dev/null 2>&1; then
+        for lib in \$(ldd "\$TARGET_BIN" 2>/dev/null | awk '/=> not found/ { print \$1 }'); do
+            add_missing_library "\$lib"
+        done
+    fi
+}
+
+# Function to find the package manager and the packages that provide MISSING_LIBS.
+# Libraries without a known package end up in UNKNOWN_LIBS.
+find_packages() {
+    PKG_MANAGER=""
+    PACKAGES=""
+    UNKNOWN_LIBS=""
+    if command -v apt-get >/dev/null 2>&1; then
+        PKG_MANAGER="apt"
+    elif command -v dnf >/dev/null 2>&1; then
+        PKG_MANAGER="dnf"
+    elif command -v pacman >/dev/null 2>&1; then
+        PKG_MANAGER="pacman"
+    elif command -v zypper >/dev/null 2>&1; then
+        PKG_MANAGER="zypper"
+    fi
+
+    for lib in \$MISSING_LIBS; do
+        pkg=""
+        case "\$PKG_MANAGER:\$lib" in
+            apt:libOpenGL.so.0) pkg="libopengl0" ;;
+            apt:libwebkit2gtk-4.1.so.0) pkg="libwebkit2gtk-4.1-0" ;;
+            apt:libjavascriptcoregtk-4.1.so.0) pkg="libjavascriptcoregtk-4.1-0" ;;
+            apt:libGLU.so.1) pkg="libglu1-mesa" ;;
+            dnf:libOpenGL.so.0) pkg="libglvnd-opengl" ;;
+            dnf:libwebkit2gtk-4.1.so.0) pkg="webkit2gtk4.1" ;;
+            dnf:libjavascriptcoregtk-4.1.so.0) pkg="javascriptcoregtk4.1" ;;
+            dnf:libGLU.so.1) pkg="mesa-libGLU" ;;
+            pacman:libOpenGL.so.0) pkg="libglvnd" ;;
+            pacman:libwebkit2gtk-4.1.so.0|pacman:libjavascriptcoregtk-4.1.so.0) pkg="webkit2gtk-4.1" ;;
+            pacman:libGLU.so.1) pkg="glu" ;;
+            zypper:libOpenGL.so.0) pkg="libOpenGL0" ;;
+            zypper:libwebkit2gtk-4.1.so.0) pkg="libwebkit2gtk-4_1-0" ;;
+            zypper:libjavascriptcoregtk-4.1.so.0) pkg="libjavascriptcoregtk-4_1-0" ;;
+            zypper:libGLU.so.1) pkg="libGLU1" ;;
+        esac
+        if [ -z "\$pkg" ]; then
+            UNKNOWN_LIBS="\${UNKNOWN_LIBS:+\$UNKNOWN_LIBS }\$lib"
+        else
+            case " \$PACKAGES " in
+                *" \$pkg "*) ;;
+                *) PACKAGES="\${PACKAGES:+\$PACKAGES }\$pkg" ;;
+            esac
+        fi
+    done
+}
+
+# Function to ask a yes/no question in the terminal, or in a dialog when started from the desktop.
+# Returns 0 when the user answers yes.
+ask_user() {
+    if [ -t 0 ] && [ -t 2 ]; then
+        printf '%s [y/N] ' "\$1" >&2
+        read -r answer || return 1
+        case "\$answer" in
+            [yYjJ]*) return 0 ;;
+        esac
+        return 1
+    fi
+    if command -v zenity >/dev/null 2>&1; then
+        run_host zenity --question --no-markup --title="@SLIC3R_APP_KEY@" --text="\$1" 2>/dev/null
+        return \$?
+    fi
+    if command -v kdialog >/dev/null 2>&1; then
+        run_host kdialog --title "@SLIC3R_APP_KEY@" --yesno "\$1" 2>/dev/null
+        return \$?
+    fi
+    return 1
+}
+
+# Function to show an error in the terminal, and in a dialog when started from the desktop.
+show_error() {
+    echo "Error: \$1" >&2
+    if [ ! -t 2 ]; then
+        if command -v zenity >/dev/null 2>&1; then
+            run_host zenity --error --no-markup --title="@SLIC3R_APP_KEY@" --text="\$1" 2>/dev/null || true
+        elif command -v kdialog >/dev/null 2>&1; then
+            run_host kdialog --title "@SLIC3R_APP_KEY@" --error "\$1" 2>/dev/null || true
+        fi
+    fi
+}
+
+# Function to install PACKAGES as administrator (sudo in a terminal, otherwise the desktop's password dialog).
+# Returns 0 when the package manager succeeded.
+install_packages() {
+    case "\$PKG_MANAGER" in
+        apt) install_cmd="apt-get install -y \$PACKAGES || { apt-get update && apt-get install -y \$PACKAGES; }" ;;
+        dnf) install_cmd="dnf install -y \$PACKAGES" ;;
+        pacman) install_cmd="pacman -S --needed --noconfirm \$PACKAGES" ;;
+        zypper) install_cmd="zypper --non-interactive install \$PACKAGES" ;;
+        *) return 1 ;;
+    esac
+    if [ "\$(id -u)" = "0" ]; then
+        run_host sh -c "\$install_cmd"
+    elif [ -t 0 ] && command -v sudo >/dev/null 2>&1; then
+        run_host sudo sh -c "\$install_cmd"
+    elif command -v pkexec >/dev/null 2>&1; then
+        run_host pkexec sh -c "\$install_cmd"
+    else
+        return 1
+    fi
+}
+
+find_missing_libraries
+if [ -n "\$MISSING_LIBS" ]; then
+    find_packages
+    if [ -n "\$PACKAGES" ] && ask_user "@SLIC3R_APP_KEY@ needs system libraries that are not installed: \$MISSING_LIBS. Install the packages \$PACKAGES now? This needs the administrator password and an internet connection."; then
+        install_packages || true
+        find_missing_libraries
+    fi
+fi
+if [ -n "\$MISSING_LIBS" ]; then
+    find_packages
+    if [ -n "\$PACKAGES" ]; then
+        show_error "@SLIC3R_APP_KEY@ can't start, because these system libraries are missing: \$MISSING_LIBS. Install these packages and start it again: \$PACKAGES"
+    else
+        show_error "@SLIC3R_APP_KEY@ can't start, because these system libraries are missing: \$MISSING_LIBS. Install the packages of your distribution that provide them and start it again."
+    fi
     exit 1
 fi
 
@@ -390,16 +547,7 @@ if [ "\$USE_BUNDLED_WEBKITGTK_STACK" = "1" ]; then
     elif [ -d "\$APPDIR/lib/webkit2gtk-4.0/injected-bundle" ]; then
         export WEBKIT_INJECTED_BUNDLE_PATH="\$APPDIR/lib/webkit2gtk-4.0/injected-bundle"
     fi
-else
-    if target_missing_runtime_library "\$TARGET_BIN" "libwebkit2gtk-4.1.so.0" || \
-       target_missing_runtime_library "\$TARGET_BIN" "libjavascriptcoregtk-4.1.so.0" || \
-       ! has_host_runtime_library "libwebkit2gtk-4.1.so.0" || \
-       ! has_host_runtime_library "libjavascriptcoregtk-4.1.so.0"; then
-        echo "Error: missing host WebKitGTK 4.1 runtime libraries." >&2
-        echo "Install the distro package providing libwebkit2gtk-4.1.so.0 and libjavascriptcoregtk-4.1.so.0." >&2
-        echo "On Arch/CachyOS, install: webkit2gtk-4.1" >&2
-        exit 1
-    fi
+# AXILOOP-3D: the host WebKitGTK check moved to the missing-library check above
 fi
 
 exec "\$@"
