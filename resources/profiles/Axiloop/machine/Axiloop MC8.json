@@ -8,5 +8,6 @@
     "bed_model": "",
     "bed_texture": "axiloop_bed_texture.svg",
     "hotend_model": "",
+    "not_support_bed_type": "Engineering Plate;Smooth High Temp Plate;Textured Cool Plate;Cool Plate (SuperTack)",
     "default_materials": "Axiloop PLA@MC8;Axiloop PETG@MC8;Axiloop PVA@MC8;Axiloop TPU@MC8"
 }

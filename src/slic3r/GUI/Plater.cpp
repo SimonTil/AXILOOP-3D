@@ -4258,6 +4258,9 @@ bool Sidebar::reset_bed_type_combox_choices(bool is_sidebar_init)
     p->combo_printer_bed->Clear();
     m_cur_combox_bed_types.clear();
     if (pm &&bed_type_def && bed_type_def->enum_keys_map) {
+        // AXILOOP-3D: without a Textured Cool Plate, the Smooth Cool Plate is simply called Cool Plate.
+        const bool no_textured_cool_plate = std::find(pm->not_support_bed_types.begin(), pm->not_support_bed_types.end(),
+                                                      "Textured Cool Plate") != pm->not_support_bed_types.end();
         int index = 0;
         for (auto item : bed_type_def->enum_labels) {
             index++;
@@ -4266,7 +4269,7 @@ bool Sidebar::reset_bed_type_combox_choices(bool is_sidebar_init)
                 continue;
             }
             m_cur_combox_bed_types.emplace_back(BedType(index));//BedType //btPC =1
-            p->combo_printer_bed->AppendString(_L(item));
+            p->combo_printer_bed->AppendString(no_textured_cool_plate && item == "Smooth Cool Plate" ? _L("Cool Plate") : _L(item));
         }
     }
     else {
@@ -7450,6 +7453,10 @@ struct Plater::priv
     BoundingBoxf bed_shape_bb() const;
     BoundingBox scaled_bed_shape_bb() const;
 
+    // AXILOOP-3D: set while a project opens with the default load behaviour, without asking:
+    // a 3MF made for another printer model then keeps the selected printer, filaments and process.
+    bool keep_presets_for_other_printer { false };
+
     // BBS: backup & restore
     using LoadProgressCallback = std::function<bool(int, const wxString&)>;
     std::vector<size_t> load_files(const std::vector<fs::path>& input_files,
@@ -9362,6 +9369,38 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                         // Generic CAD/other 3MF without slicer metadata: import geometry silently.
                         if (load_config && config_loaded.empty()) {
                             skip_project_config(wxString());
+                        }
+                    }
+
+                    // AXILOOP-3D: a project opened with the default load behaviour that was made for another printer
+                    // model only brings its objects; the notification's link opens it again with its own settings.
+                    if (keep_presets_for_other_printer && load_model && load_config && !config_loaded.empty() && !published_config.published) {
+                        auto config_string = [](const DynamicPrintConfig& cfg, const char* key) {
+                            return cfg.has(key) ? cfg.opt_string(key) : std::string();
+                        };
+                        const std::string file_model = config_string(config_loaded, "printer_model");
+                        const std::string own_model  = config_string(wxGetApp().preset_bundle->printers.get_edited_preset().config, "printer_model");
+                        if (file_model != own_model) {
+                            // Name the printer the project was made for: its model, or else its printer preset
+                            std::string file_printer = file_model.empty() ? config_string(config_loaded, "printer_settings_id") : file_model;
+                            if (file_printer.empty())
+                                file_printer = into_u8(_L("another printer"));
+                            skip_project_config(wxString());
+
+                            // Offer to open the project again with the settings stored in it
+                            const fs::path project_path = path;
+                            notification_manager->push_notification(
+                                NotificationType::CustomNotification, NotificationManager::NotificationLevel::ImportantNotificationLevel,
+                                format(_L("This project was made for %s. Only its objects were loaded, so your printer, filament and process settings stay as they are."),
+                                       file_printer),
+                                into_u8(_L("Open it with its own settings")),
+                                [this, project_path](wxEvtHandler*) {
+                                    wxGetApp().CallAfter([this, project_path]() {
+                                        if (wxGetApp().can_load_project())
+                                            q->load_project(from_path(project_path), "<loadall>");
+                                    });
+                                    return true;
+                                });
                         }
                     }
 
@@ -16204,15 +16243,21 @@ void Plater::load_project(wxString const& filename2,
     auto path     = into_path(filename);
 
     auto strategy = LoadStrategy::LoadModel | LoadStrategy::LoadConfig;
+    // AXILOOP-3D: true when the project opens with the default load behaviour, without the user choosing
+    bool keep_presets_for_other_printer = false;
     if (originfile == "<silence>") {
         strategy = strategy | LoadStrategy::Silence;
     } else if (originfile == "<loadall>") {
         // Do nothing
+    } else if (originfile == "<loadall_by_default>") {
+        keep_presets_for_other_printer = true;
     } else if (originfile != "-") {
         strategy = strategy | LoadStrategy::Restore;
     } else {
         switch (determine_load_type(filename.ToStdString())) {
-            case LoadType::OpenProject: break; // Do nothing
+            case LoadType::OpenProject:
+                keep_presets_for_other_printer = wxGetApp().app_config->get(SETTING_PROJECT_LOAD_BEHAVIOUR) == OPTION_PROJECT_LOAD_BEHAVIOUR_ASK_WHEN_RELEVANT;
+                break;
             case LoadType::LoadGeometry:; strategy = LoadStrategy::LoadModel; break;
             default: return; // User cancelled
         }
@@ -16230,6 +16275,9 @@ void Plater::load_project(wxString const& filename2,
         input_paths.push_back(into_u8(originfile));
 
     bool loaded_published   = false;
+    // AXILOOP-3D: pass the default-behaviour flag to the 3MF import, and clear it again on any exit
+    p->keep_presets_for_other_printer = keep_presets_for_other_printer;
+    ScopeGuard keep_presets_sc([this]() { p->keep_presets_for_other_printer = false; });
     std::vector<size_t> res = load_files(input_paths, strategy, false, &loaded_published);
 
     reset_project_dirty_initial_presets();
@@ -18965,8 +19013,10 @@ bool Plater::open_3mf_file(const fs::path &file_path)
 
     switch (load_type) {
         case LoadType::OpenProject: {
+            // AXILOOP-3D: an empty plate with "Ask when relevant" opens the project without asking (see load_project)
+            const bool by_default = load_setting_ask_when_relevant && !not_empty_plate;
             if (wxGetApp().can_load_project())
-                load_project(from_path(file_path), "<loadall>");
+                load_project(from_path(file_path), by_default ? "<loadall_by_default>" : "<loadall>");
             break;
         }
         case LoadType::LoadGeometry: {

@@ -415,12 +415,15 @@ PlateSettingsDialog::PlateSettingsDialog(wxWindow* parent, const wxString& title
         m_cur_combox_bed_types.clear();
         m_bed_type_choice->AppendString(_L("Same as Global Plate Type"));
         const ConfigOptionDef *bed_type_def = print_config_def.get("curr_bed_type");
+        // AXILOOP-3D: without a Textured Cool Plate, the Smooth Cool Plate is simply called Cool Plate.
+        const bool no_textured_cool_plate = std::find(pm->not_support_bed_types.begin(), pm->not_support_bed_types.end(),
+                                                      "Textured Cool Plate") != pm->not_support_bed_types.end();
         int                    index        = 0;
         for (auto item : bed_type_def->enum_labels) {
             index++;
             bool find = std::find(pm->not_support_bed_types.begin(), pm->not_support_bed_types.end(), item) != pm->not_support_bed_types.end();
             if (!find) {
-                m_bed_type_choice->AppendString(_L(item));
+                m_bed_type_choice->AppendString(no_textured_cool_plate && item == "Smooth Cool Plate" ? _L("Cool Plate") : _L(item));
                 m_cur_combox_bed_types.emplace_back(BedType(index));
             }
         }
