@@ -50,6 +50,9 @@ $KeepNameSources = @(
     'Today, OrcaSlicer is the most widely used'
 )
 
+# Web page lines that keep the upstream name: the labels of links to the OrcaSlicer wiki, which say it isn't Axiloop's
+$KeepNameWebPhrases = @('OrcaSlicer documentation', 'Wiki (OrcaSlicer)', '(OrcaSlicer wiki)')
+
 $Utf8NoBom = New-Object Text.UTF8Encoding($false)
 
 # Function to replace the app name in a piece of text, and the short form "Orca" if requested.
@@ -113,13 +116,20 @@ function Update-PoFile([string]$path) {
     $total
 }
 
-# Function to rebrand a web file (JavaScript or HTML) as a whole.
+# Function to rebrand a web file (JavaScript or HTML) line by line, skipping the wiki label lines.
 # Returns the number of replacements.
 function Update-WebFile([string]$path) {
     $text = [IO.File]::ReadAllText($path, $Utf8NoBom)
-    $result = Replace-Name $text
-    if ($result[1] -gt 0) { [IO.File]::WriteAllText($path, $result[0], $Utf8NoBom) }
-    $result[1]
+    $lines = [regex]::Split($text, '(?<=\n)')
+    $total = 0
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        # Keep wiki labels and their comments as they are
+        if (@($KeepNameWebPhrases | Where-Object { $lines[$i].Contains($_) }).Count -gt 0) { continue }
+        $result = Replace-Name $lines[$i]
+        $lines[$i] = $result[0]; $total += $result[1]
+    }
+    if ($total -gt 0) { [IO.File]::WriteAllText($path, ($lines -join ''), $Utf8NoBom) }
+    $total
 }
 
 $grand = 0
