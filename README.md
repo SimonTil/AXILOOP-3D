@@ -10,7 +10,7 @@ AXILOOP-3D is Axiloop's slicer for FDM 3D printers. It is based on [OrcaSlicer](
 
 ## Download
 
-Windows, Linux and macOS builds are on the [Releases page](https://github.com/SimonTil/AXILOOP-3D/releases). The Linux and macOS builds haven't been tested yet.
+Windows, Linux and macOS builds are on the [Releases page](https://github.com/SimonTil/AXILOOP-3D/releases). How to install them, including the Windows warnings and how a Linux AppImage works: see [INSTALL.md](INSTALL.md). The Linux and macOS builds haven't been tested yet.
 
 ## Testers of version 0.2.0
 
