@@ -53,6 +53,7 @@ AXILOOP-3D is OrcaSlicer with Axiloop branding. This file lists every file that 
 | `resources/web/guide/1/index.html` | The setup wizard shows `axiloop_logo.png`. | Its own file, so the wizard doesn't depend on the old Orca file names. |
 | `resources/profiles/Custom/orcaslicer_bed_texture.svg` | Content replaced by the AXILOOP logo in off-white, without background (as the dark-mode logo), at the bottom of the bed; the corner marks in the lighter navy. Derived from `resources/images/OrcaSlicer_about_dark.svg`; the file name stays (the generic printer profiles refer to it). | The bed of the generic printers showed the OrcaSlicer logo. |
 | `resources/profiles/Custom/Generic Belt Printer_cover.png`, `Generic ToolChanger Printer_cover.png` | Belt printer: OrcaSlicer 2.5.0's neutral drawing (2.5.3 replaced it with a teal icon with orcas). Tool changer: OrcaSlicer's icon recoloured from teal to the AXILOOP navy (it has been this icon since 2024; there is no neutral drawing). Made by hand. | Pictures of these generic printers in the setup wizard and the Add printer window. If upstream changes them again, keep this repository's version. |
+| `resources/web/orca/setup_connection.gif` | New recording of AXILOOP-3D (an Axiloop MC8 with Moonraker: connection icon, address, Test, OK) instead of OrcaSlicer's, which showed the orca bed logo, teal colours and the old info icon. Made by hand. | Shown in the Device tab when no printer connection is set up. |
 ### Texts and translations
 
 | File | What changed | Why |
