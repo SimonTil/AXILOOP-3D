@@ -19,7 +19,7 @@ set(SLIC3R_VERSION "02.08.01.55")
 
 # AXILOOP-3D: own product version, shown to users and used for AXILOOP-3D release tags (vX.Y.Z).
 # SoftFever_VERSION above stays upstream's version: 3MF/config compatibility and migrations compare against it.
-set(AXILOOP_VERSION "0.3.0")
+set(AXILOOP_VERSION "0.3.1")
 string(REGEX MATCH "^([0-9]+)\\.([0-9]+)\\.([0-9]+)"
        AXILOOP_VERSION_MATCH ${AXILOOP_VERSION})
 set(AXILOOP_VERSION_MAJOR ${CMAKE_MATCH_1})
